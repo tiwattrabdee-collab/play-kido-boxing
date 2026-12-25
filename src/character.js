@@ -21,7 +21,7 @@ function strandTexture(){ // tileable 3D cellular noise: each cell is one tuft o
   strands=new T.Data3DTexture(d,n,n,n);strands.format=T.RedFormat;strands.minFilter=strands.magFilter=T.LinearFilter;strands.wrapS=strands.wrapT=strands.wrapR=T.RepeatWrapping;strands.needsUpdate=true;return strands
 }
 const rim=(col,p)=>`outgoingLight += vec3(${col.join(',')})*pow(1.-saturate(dot(normalize(vNormal),normalize(vViewPosition))),${p.toFixed(1)});`
-const CUT='#include <clipping_planes_fragment>\nif(uCut>.5&&(vRest.y>1.||(vRest.y>.62&&abs(vRest.x)<.44)))discard;'
+const CUT='#include <clipping_planes_fragment>\nif(uCut>.5&&(vRest.y>uCut||(vRest.y>.62*uCut&&abs(vRest.x)<.44*uCut)))discard;'
 function hardMaterial(rimCol){
   const m=new T.MeshStandardMaterial({vertexColors:true,metalness:0,roughness:1});m.defines={USE_UV:''}
   m.userData.cut={value:0};m.onBeforeCompile=s=>{s.uniforms.uFlash=m.userData.flash;s.uniforms.uCut=m.userData.cut;s.vertexShader='varying vec3 vRest;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvRest=position;');s.fragmentShader='varying vec3 vRest;uniform float uCut;uniform float uFlash;\n'+s.fragmentShader.replace('#include <clipping_planes_fragment>',CUT).replace('#include <roughnessmap_fragment>','float roughnessFactor=vUv.x;').replace('#include <opaque_fragment>',rim(rimCol,3)+'outgoingLight+=uFlash*vec3(.9,.7,.5);\n#include <opaque_fragment>')}
@@ -60,5 +60,5 @@ export async function createCharacter(url,{shells=12,rim:rc=[.16,.17,.3],gloves=
   for(const {kind,g:g0} of geos){const g=gloves&&kind!=='fur'?recolour(g0,nodes,gloves):g0;const fur=kind==='fur',mat=fur?furMaterial(shells,rc):hardMaterial(rc.map(v=>v*.7)),m=new T.SkinnedMesh(fur?shellGeometry(g,shells):g,mat);m.frustumCulled=false;mats.push(mat)
     if(fur){furs.push(m);const s=new T.SkinnedMesh(g,new T.MeshBasicMaterial({colorWrite:false,depthWrite:false}));s.castShadow=true;s.frustumCulled=false;s.bind(skeleton,new T.Matrix4());group.add(s)}else m.castShadow=true
     m.receiveShadow=true;m.bind(skeleton,new T.Matrix4());group.add(m)}
-  return {group,bones,rest,skeleton,fur(q){for(const m of furs){const e=m.geometry.userData.ends;m.geometry.setDrawRange(0,q>=1?Infinity:e[Math.ceil(e.length/2)])}},headless(v){for(const m of mats)m.userData.cut.value=v?1:0},flash(v){for(const m of mats)m.userData.flash.value=v},wind(v){for(const m of mats)m.userData.wind?.value.copy(v)}}
+  return {group,bones,rest,skeleton,fur(q){for(const m of furs){const e=m.geometry.userData.ends;m.geometry.setDrawRange(0,q>=1?Infinity:e[Math.ceil(e.length/2)])}},headless(v){for(const m of mats)m.userData.cut.value=v?rest.armL.y/.9:0},flash(v){for(const m of mats)m.userData.flash.value=v},wind(v){for(const m of mats)m.userData.wind?.value.copy(v)}}
 }

@@ -1,12 +1,12 @@
 // 1v1 rules, run only on the room owner's phone; the other phone shows the results it receives. Pure logic, no page or network. Based on Nova's KB-03 prototype.
 export const ROUND=60000,MOVES=['L','R','guard','release','left','right'],COOL={L:340,R:455,left:570,right:570},DAMAGE={L:5,R:8}
-const LAND={L:130,R:190} // same moment the glove arrives in the jab and cross clips; a camera punch starts at the drive phase and lands after 60 ms
+const LAND={L:130,R:190} // same moment the glove arrives in the jab and cross clips; a camera punch starts at the drive phase and lands after 80 ms
 export const fresh=id=>({id,ms:-3000,hp:[100,100],guard:[false,false],evade:[0,0],cool:[0,0],pending:[],done:false})
 export function input(s,i,k,cam=false){
   if(s.done||s.ms<0||s.ms>=ROUND||!MOVES.includes(k))return false
   if(k==='guard'||k==='release'){s.guard[i]=k==='guard';return true}
   if(s.ms<s.cool[i])return false
-  s.cool[i]=s.ms+COOL[k];if(k==='left'||k==='right')s.evade[i]=s.ms+405;else s.pending.push({i,hand:k,at:s.ms+(cam?60:LAND[k]),damage:DAMAGE[k]});return true}
+  s.cool[i]=s.ms+COOL[k];if(k==='left'||k==='right')s.evade[i]=s.ms+405;else s.pending.push({i,hand:k,at:s.ms+(cam?80:LAND[k]),damage:DAMAGE[k]});return true}
 export function advance(s,d){
   if(s.done)return [];s.ms=Math.min(ROUND,s.ms+d);const hits=[]
   s.pending=s.pending.filter(p=>{if(p.at>s.ms)return true;const j=1-p.i,n=s.evade[j]>p.at?0:s.guard[j]?1:p.damage;s.hp[j]=Math.max(0,s.hp[j]-n);hits.push([j,n,p.hand]);return false})
