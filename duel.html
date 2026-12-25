@@ -46,15 +46,15 @@ function attach(c){
  c.on('data',receive)
 }
 async function init(){
- let [T,{createCharacter},{Animator},{buildArena}]=await Promise.all(['./three.js','./src/character.js','./src/motion.js','./src/arena.js'].map(p=>import(p)))
+ let [T,{createCharacter},{Animator},{buildArena},{aim}]=await Promise.all(['./three.js','./src/character.js','./src/motion.js','./src/arena.js','./src/staging.js'].map(p=>import(p)))
  let ren=new T.WebGLRenderer({canvas:$('ring'),antialias:true}),scene=new T.Scene,cam=new T.PerspectiveCamera(36,1,.1,90)
  ren.toneMapping=T.NeutralToneMapping??T.NoToneMapping;arena=buildArena(scene,ren)
  let cs=await Promise.all(['kido','rokko'].map(n=>createCharacter('assets/'+n+'.glb')))
- players=cs.map((c,i)=>{scene.add(c.group);c.group.position.z=i?-.88:.88;c.group.rotation.y=i?0:Math.PI;return new Animator(c.bones,c.rest)})
+ players=cs.map((c,i)=>{scene.add(c.group);c.group.position.z=i?-1.025:1.025;c.group.rotation.y=i?0:Math.PI;return new Animator(c.bones,c.rest)})
  function size(){ren.setPixelRatio(Math.min(devicePixelRatio,1.5));ren.setSize(innerWidth,innerHeight,false);cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix()}
  window.onresize=size;size()
- let sign=role?-1:1
- render=dt=>{let z=cam.aspect<1?6.2:4.15;cam.position.set(sign*1.55,2.04,sign*z);cam.lookAt(0,1.13,0);arena.clear(cam.position);arena.update(dt);players.forEach(p=>p.update(dt));ren.render(scene,cam)}
+ let sign=role?-1:1,duo=cs.map((c,i)=>({c,a:players[i]}))
+ render=dt=>{let z=cam.aspect<1?6.2:4.15;cam.position.set(sign*1.55,2.04,sign*z);cam.lookAt(0,1.13,0);arena.clear(cam.position);arena.update(dt);aim(duo[0],duo[1],true);aim(duo[1],duo[0],false);players.forEach(p=>p.update(dt));ren.render(scene,cam)}
 }
 let S,prior='',lastMove='',signalAt=0,beat=0,localCooldown=0
 function fresh(id){return {id,ms:-3000,hp:[100,100],guard:[false,false],evade:[0,0],cool:[0,0],pending:[],done:false}}
