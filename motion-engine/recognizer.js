@@ -1,0 +1,58 @@
+// Game-agnostic body recognizer. Input: MediaPipe pose landmarks (image + world). Output: continuous body state and discrete strike events.
+// Pure logic: no camera, DOM or rendering, so every sport can share it and it can be tested with recorded or synthetic landmarks.
+import {OneEuro} from './filter.js'
+const NOSE=0,SH=[11,12],EL=[13,14],WR=[15,16],HIP=[23,24],dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z),cl=(x,a,b)=>x<a?a:x>b?b:x
+export const DEFAULTS={visible:.45,handHold:.28,lostAfter:.65,calibrate:1.6,strikeReach:.8,strikeSpeed:1.9,strikeForward:.45,rearm:.45,minGap:.17,advanced:false,leanStart:.34,lookahead:.045}
+class Arm{constructor(){this.f=Array.from({length:6},()=>new OneEuro(3.2,2.2));this.reset()}
+  reset(){this.f?.forEach(f=>f.reset());this.t=null;this.state='ready';this.peak=0;this.fired=-9;this.reach=.5;this.v=0;this.seen=-9;this.up=false;this.hist=[]}}
+export class Recognizer{
+  constructor(opt={},emit=()=>{}){this.o={...DEFAULTS,...opt};this.emit=emit;this.arms=[new Arm,new Arm];this.fx=new OneEuro(2.2,1.6);this.fy=new OneEuro(2.2,1.6);this.fs=new OneEuro(.8,.2);this.reset()}
+  reset(){this.cal=null;this.hold=0;this.last=-9;this.guard=0;this.state={tracked:false,lean:0,duck:0,guard:false,missing:['body'],calibration:0,hands:[null,null],extend:[0,0]};this.arms.forEach(a=>a.reset());this.fx.reset();this.fy.reset();this.fs.reset()}
+  get tracked(){return this.state.tracked}
+  push(img,world,t){ // t in seconds, monotonic
+    let s=this.state,o=this.o,ok=i=>img?.[i]&&(img[i].visibility??1)>o.visible&&img[i].x>-.02&&img[i].x<1.02&&img[i].y>-.02&&img[i].y<1.02
+    if(!img||!world||!ok(11)||!ok(12)){s.missing=['body'];s.tracked=t-this.last<o.lostAfter;if(!s.tracked)this.hold=0;return s}
+    this.last=t;s.tracked=true;s.missing=[];if(!ok(NOSE))s.missing.push('face');if(!ok(15))s.missing.push('left');if(!ok(16))s.missing.push('right')
+    let width=this.fs.next(Math.max(.05,Math.hypot(img[11].x-img[12].x,(img[11].y-img[12].y)*.75)),t),mx=(img[11].x+img[12].x)/2,my=(img[11].y+img[12].y)/2,cx=ok(NOSE)?mx*.55+img[NOSE].x*.45:mx,x=this.fx.next(cx,t),y=this.fy.next(my,t)
+    let arms=[0,1].map(i=>this.arm(i,img,world,t,ok))
+    let up=arms.every(a=>a.up)
+    this.guard=up?Math.min(1,this.guard+.5):Math.max(0,this.guard-.34);s.guard=s.guard?this.guard>.2:this.guard>.8
+    if(!this.cal){ // adaptive calibration: hold a guard, learn centre, height, width and arm length
+      if(up&&!s.missing.length){this.hold||=t;let c=this.acc??={x:0,y:0,w:0,n:0};c.x+=x;c.y+=y;c.w+=width;c.n++;s.calibration=cl((t-this.hold)/o.calibrate,0,1);if(s.calibration>=1&&c.n>5){this.cal={x:c.x/c.n,y:c.y/c.n,w:c.w/c.n};this.acc=null;this.emit({type:'calibrated',t})}}
+      else{this.hold=0;this.acc=null;s.calibration=0}
+      return s}
+    s.extend=arms.map(a=>a.t===null||a.state==='wait'?0:cl((a.fwd-Math.max(a.low,.4))*2.2,0,1)) // lets the avatar's glove move before the strike is confirmed
+    let c=this.cal,look=o.lookahead,lx=(x+this.fx.dx*look-c.x)/c.w,ly=(y+this.fy.dx*look-c.y)/c.w
+    s.lean=cl((Math.abs(lx)<.1?0:lx-Math.sign(lx)*.1)/.42,-1,1);s.duck=cl((ly-.16)/.4,0,1)
+    s.dodge=s.lean>o.leanStart?'left':s.lean<-o.leanStart?'right':s.duck>.5?'duck':null
+    if(!s.dodge&&up){let k=.006;c.x+=(x-c.x)*k;c.y+=(y-c.y)*k;c.w+=(width-c.w)*k} // follow slow drift only while neutral
+    return s
+  }
+  arm(i,img,W,t,ok){
+    let a=this.arms[i],o=this.o,sh=W[SH[i]],el=W[EL[i]],wr=W[WR[i]],vis=ok(WR[i])
+    if(!vis){if(t-a.seen>o.handHold){a.up=false;a.t=null}this.state.hands[i]=null;return a} // a hand crossing the face keeps its last state briefly
+    a.seen=t;let p=[wr.x-sh.x,wr.y-sh.y,wr.z-sh.z].map((v,q)=>a.f[q].next(v,t)),e=[el.x-sh.x,el.y-sh.y,el.z-sh.z].map((v,q)=>a.f[q+3].next(v,t))
+    let bone=Math.max(.12,Math.hypot(...e)+Math.hypot(p[0]-e[0],p[1]-e[1],p[2]-e[2])),reach=Math.hypot(...p)/bone,fwd=-p[2]/bone,upv=-p[1]/bone,side=p[0]/bone
+    let head=img[WR[i]].y-img[SH[i]].y,w=Math.abs(img[11].x-img[12].x)||.1
+    this.state.hands[i]={x:img[WR[i]].x,y:img[WR[i]].y,reach}
+    a.up=reach<.86&&head<w*.32&&fwd<.86&&img[WR[i]].y>(img[NOSE]?.y??0)-w*1.1
+    if(a.t===null||t-a.t>.4){Object.assign(a,{t,reach,fwd,upv,side,v:0,state:reach<.75?'ready':'wait',peak:fwd,low:fwd});a.hist=[];return a}
+    let dt=Math.max(.008,t-a.t),dr=(reach-a.reach)/dt,df=(fwd-a.fwd)/dt,du=(upv-a.upv)/dt,ds=(side-a.side)/dt
+    a.v+=(dr-a.v)*.75;Object.assign(a,{t,reach,fwd,upv,side});a.hist.push({t,fwd,upv,side,reach});while(a.hist[0].t<t-.32)a.hist.shift()
+    let start=a.hist.reduce((m,h)=>h.fwd<m.fwd?h:m,a.hist[0]),gain=fwd-start.fwd,rise=Math.abs(upv-start.upv),level=upv>-.42&&upv<.62,elbow=Math.acos(cl((e[0]*(e[0]-p[0])+e[1]*(e[1]-p[1])+e[2]*(e[2]-p[2]))/((Math.hypot(...e)*Math.hypot(e[0]-p[0],e[1]-p[1],e[2]-p[2]))||1),-1,1))*57.3
+    if(a.state==='ready'&&t-a.fired>o.minGap&&this.cal){
+      let predicted=fwd+Math.max(0,df)*o.lookahead
+      // straight punch: moves toward the camera more than it rises, extends, and arrives near shoulder height
+      if(df>o.strikeSpeed&&gain>.17&&gain>rise*.9&&predicted>o.strikeReach*.88&&reach>.62&&level&&elbow>98)this.fire(a,i,'straight',t,df)
+      else if(o.advanced){let base=a.hist[0],dx=side-base.side,inward=(i?1:-1)*dx,ry=upv-Math.min(...a.hist.map(h=>h.upv))
+        if(inward>.42&&Math.abs(ds)>2.6&&rise<inward*.7&&elbow>55&&elbow<140&&e[1]<.13&&fwd>.3)this.fire(a,i,'hook',t,Math.abs(ds))
+        else if(ry>.5&&du>3.4&&elbow<115&&fwd>.3&&t-(a.guardAt??-9)<.9)this.fire(a,i,'uppercut',t,du)}
+    }
+    if(a.up)a.guardAt=t
+    if(a.state!=='ready'){a.peak=Math.max(a.peak,fwd);if(a.kind==='straight'||!a.kind){if(fwd<a.peak-(a.peak-Math.min(a.low,.45))*o.rearm&&reach<.86)a.state='ready'}else if(a.up&&t-a.fired>.3)a.state='ready'
+      if(a.state==='ready')a.hist=[{t,fwd,upv,side,reach}]}
+    else a.low=Math.min(a.low+.01,fwd)
+    return a
+  }
+  fire(a,i,kind,t,speed){a.state='strike';a.kind=kind;a.peak=a.fwd;a.fired=t;a.up=false;this.emit({type:'strike',hand:i?'R':'L',kind,t,speed})}
+}
