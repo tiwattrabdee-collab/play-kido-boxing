@@ -48,13 +48,16 @@ function shellGeometry(g,n){
   const sh=new Float32Array(v*n),ix=[],order=[0,n-1,...Array.from({length:n-2},(_,i)=>i+1).filter(i=>i%2),...Array.from({length:n-2},(_,i)=>i+1).filter(i=>i%2===0)],ends=[];for(const i of order){sh.fill(i/(n-1),v*i,v*(i+1));for(let q=0;q<idx.length;q+=3){if(i&&Math.max(uv.getY(idx[q]),uv.getY(idx[q+1]),uv.getY(idx[q+2]))<.0085)continue;ix.push(idx[q]+v*i,idx[q+1]+v*i,idx[q+2]+v*i)}ends.push(ix.length)}out.userData.ends=ends
   out.setAttribute('shell',new T.BufferAttribute(sh,1));out.setIndex(new T.BufferAttribute(new Uint32Array(ix),1));return out
 }
-export async function createCharacter(url,{shells=12,rim:rc=[.16,.17,.3]}={}){
+function recolour(g,nodes,to){ // repaint only the leather of the gloves; stars and trim keep their colours
+  const ids=new Set(nodes.flatMap((n,i)=>/^glove/.test(n.name)?[i]:[])),o=new T.BufferGeometry();for(const [k,a] of Object.entries(g.attributes))o.setAttribute(k,k==='color'?a.clone():a);o.setIndex(g.index)
+  const c=o.attributes.color,j=g.attributes.skinIndex,w=g.attributes.skinWeight,t=new T.Color(to==='blue'?0x1466e8:0xd91f3c);for(let i=0;i<c.count;i++){if(!ids.has(j.getX(i))||w.getX(i)<.5)continue;const r=c.getX(i),y=c.getY(i),b=c.getZ(i);if(to==='blue'?r>.2&&r>y*4&&r>b*3:b>.2&&b>r*4&&b>y*2.5)c.setXYZ(i,t.r,t.g,t.b)}return o}
+export async function createCharacter(url,{shells=12,rim:rc=[.16,.17,.3],gloves=null}={}){
   const {nodes,geos}=await loadGLB(url),bones={},list=nodes.map(n=>{const b=new T.Bone();b.name=n.name;b.position.fromArray(n.translation);bones[n.name]=b;return b})
   nodes.forEach((n,i)=>n.children?.forEach(c=>list[i].add(list[c])))
   const group=new T.Group();group.add(list[0]);group.updateMatrixWorld(true)
   const skeleton=new T.Skeleton(list),rest={};for(const b of list)rest[b.name]=b.getWorldPosition(new T.Vector3())
   const mats=[],furs=[]
-  for(const {kind,g} of geos){const fur=kind==='fur',mat=fur?furMaterial(shells,rc):hardMaterial(rc.map(v=>v*.7)),m=new T.SkinnedMesh(fur?shellGeometry(g,shells):g,mat);m.frustumCulled=false;mats.push(mat)
+  for(const {kind,g:g0} of geos){const g=gloves&&kind!=='fur'?recolour(g0,nodes,gloves):g0;const fur=kind==='fur',mat=fur?furMaterial(shells,rc):hardMaterial(rc.map(v=>v*.7)),m=new T.SkinnedMesh(fur?shellGeometry(g,shells):g,mat);m.frustumCulled=false;mats.push(mat)
     if(fur){furs.push(m);const s=new T.SkinnedMesh(g,new T.MeshBasicMaterial({colorWrite:false,depthWrite:false}));s.castShadow=true;s.frustumCulled=false;s.bind(skeleton,new T.Matrix4());group.add(s)}else m.castShadow=true
     m.receiveShadow=true;m.bind(skeleton,new T.Matrix4());group.add(m)}
   return {group,bones,rest,skeleton,fur(q){for(const m of furs){const e=m.geometry.userData.ends;m.geometry.setDrawRange(0,q>=1?Infinity:e[Math.ceil(e.length/2)])}},headless(v){for(const m of mats)m.userData.cut.value=v?1:0},flash(v){for(const m of mats)m.userData.flash.value=v},wind(v){for(const m of mats)m.userData.wind?.value.copy(v)}}

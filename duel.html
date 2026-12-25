@@ -1,15 +1,15 @@
 <!doctype html><html lang=th><head><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name=apple-mobile-web-app-capable content=yes><meta name=theme-color content="#1a1147"><meta name=robots content="noindex"><title>Kido Boxing • ชกกับเพื่อน 1v1</title><link rel=stylesheet href="src/duel.css"></head><body>
 <canvas id=ring></canvas>
 <main id=panel><article>
-<h1>KIDO BOXING <b>1v1</b></h1>
+<h1 id=title>KIDO BOXING <b>1v1</b></h1>
 <div id=lobby class=row style="flex-direction:column"><button class=go id=create>สร้างห้อง</button><small>หรือใส่รหัส 6 ตัวจากเพื่อน</small><div class=row><input id=pin maxlength=6 autocomplete=off autocapitalize=characters spellcheck=false placeholder=ABC234 aria-label="รหัสห้อง"><button id=join>เข้าห้อง</button></div></div>
 <div id=invite hidden><canvas id=qr aria-label="QR Code ลิงก์เข้าห้อง"></canvas><div><p>ให้เพื่อนสแกนด้วยกล้องมือถือ<br>หรือใส่รหัสนี้</p><div id=code></div><button id=copy class=go>คัดลอกลิงก์</button><button id=share hidden>ส่งลิงก์ให้เพื่อน</button></div></div>
-<div id=choose hidden style="display:grid;gap:10px"><div class=who id=mestate><b></b><span></span></div><div class=who id=opstate><b></b><span></span></div><div class=pick id=pick><button id=camera aria-pressed=true>ชกหน้ากล้อง</button><button id=tap aria-pressed=false>ใช้ปุ่มแตะ</button></div><div id=feed></div><button class=go id=ready>พร้อมชก</button></div>
+<div id=choose hidden style="display:grid;gap:10px"><div class=who id=mestate><b></b><span></span></div><div class=who id=opstate><b></b><span></span></div><div class=pick id=who aria-label="เลือกนักชก"><button id=pick-kido>KIDO</button><button id=pick-rokko>ROKKO</button></div><div class=pick id=pick><button id=camera aria-pressed=true>ชกหน้ากล้อง</button><button id=tap aria-pressed=false>ใช้ปุ่มแตะ</button></div><div id=feed></div><button class=go id=ready>พร้อมชก</button></div>
 <p id=status role=status>1 ยก 60 วินาที · ไม่ต้องใช้ Wi-Fi เดียวกัน</p>
 <div class=row><button id=retry class=go hidden>ลองใหม่</button><button id=leave class=quiet hidden>ออกจากห้อง</button><a class="btn quiet" id=solo href="./">เล่นคนเดียว</a></div>
 <small id=privacy>ชวนเฉพาะคนรู้จัก อีกฝ่ายอาจเห็นที่อยู่ IP ของคุณ ส่งเฉพาะท่าทางกับคะแนน ไม่ส่งภาพหรือเสียง</small>
 </article></main>
-<section id=play hidden><div id=top><div><span id=mine></span><div class=hp><i id=us></i></div></div><b id=clock></b><div><span id=op></span><div class=hp><i id=them></i></div><span id=net></span></div><button id=exit>ออก</button></div><button id=angle></button><b id=hit></b><div id=notice hidden>กลับเข้ากรอบกล้อง</div>
+<section id=play hidden><div id=top><img id=minei alt=""><div><span id=mine></span><div class=hp><i id=us></i></div></div><b id=clock></b><div><span id=op></span><div class=hp><i id=them></i></div><span id=net></span></div><img id=opi alt=""><button id=exit>ออก</button></div><button id=angle></button><b id=hit></b><div id=notice hidden>กลับเข้ากรอบกล้อง</div>
 <div id=keys><div class=pad><button data-k=left>หลบซ้าย</button><button data-k=right>หลบขวา</button><button data-k=guard class=wide>ตั้งการ์ด</button></div><div class=pad><button data-k=L class=fist>ชกซ้าย</button><button data-k=R class=fist>ชกขวา</button></div></div></section>
 <video id=cam hidden muted autoplay playsinline></video>
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js" integrity="sha384-x0YgkOr/3UOZP2CRDxGW9e0Q+2Qjyr3uJrm4xU32Y7ZCNAo7Cc7bjhrZMi/dwczu" crossorigin="anonymous"></script>

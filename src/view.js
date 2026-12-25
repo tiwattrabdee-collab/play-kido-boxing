@@ -1,6 +1,6 @@
 // Fight camera: orbit presets, the player's own angle, and drag / pinch / wheel input. Angles in radians; +az is Kido's right shoulder.
 // The recommended angle comes from tools/camera-search.mjs: it keeps both gloves clear of Kido's head and Rokko's face in sight.
-export const VIEWS={auto:{n:'แนะนำ',az:-.87,el:.5,d:4.5},left:{n:'ไหล่ซ้าย',az:-1.05,el:.3,d:4.6},right:{n:'ไหล่ขวา',az:.87,el:.5,d:4.5},back:{n:'ด้านหลัง',az:0,el:.7,d:5},side:{n:'ข้างเวที',az:1.52,el:.3,d:4.8},eyes:{n:'สายตา Kido'},custom:{n:'ปรับเอง'}}
+export const VIEWS={auto:{n:'แนะนำ',az:-.87,el:.5,d:4.5},left:{n:'ไหล่ซ้าย',az:-1.05,el:.3,d:4.6},right:{n:'ไหล่ขวา',az:.87,el:.5,d:4.5},back:{n:'ด้านหลัง',az:0,el:.7,d:5},side:{n:'ข้างเวที',az:1.52,el:.3,d:4.8},eyes:{n:'สายตานักชก'},custom:{n:'ปรับเอง'}}
 export const LIMIT={az:[-2,2],el:[.06,1.05],d:[3.4,7]},cl=(x,[a,b])=>x<a?a:x>b?b:x
 export class View{
   constructor(store,wanted){this.store=store;let c;try{c=JSON.parse(store.getItem('km-cam'))}catch{}this.own=c&&['az','el','d'].every(k=>Number.isFinite(c[k]))?this.fit(c):null
