@@ -1,0 +1,165 @@
+<!doctype html><html lang="th"><meta charset=utf-8><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>Kido Boxing • Duel</title>
+<style>
+*{box-sizing:border-box;touch-action:manipulation}body{margin:0;background:radial-gradient(circle at 25% 20%,#5740ba,#17103d 70%);color:white;font:700 clamp(14px,2.6vmin,19px) system-ui;text-align:center}canvas,main,section{position:fixed;inset:0;width:100%;height:100%}main,section{display:flex;align-items:center;justify-content:center;flex-direction:column;padding: max(12px,env(safe-area-inset-top)) max(5vw,env(safe-area-inset-left)) max(12px,env(safe-area-inset-bottom));gap:2vh}main{background:linear-gradient(90deg,#110b31c9,#21154399);overflow:auto}article{width:min(92vw,480px);background:#1e1647ef;border:1px solid #a997ff55;padding:3vmin;border-radius:24px;box-shadow:0 12px 55px #1008348a;margin:auto}h1{margin:0;font:italic 1000 clamp(23px,6vmin,44px) Arial;letter-spacing:-.05em;text-shadow:0 4px #6145cc}b{color:#ffe061}p{margin:1.3vh 0}button,input,a{font:inherit;border-radius:14px;border:1px solid #b4acff66;color:white;background:#47388c;padding:.68em .95em;margin:4px;cursor:pointer;min-height:44px}a{display:inline-block;text-decoration:none}button:active{transform:scale(.94)}.gold{background:linear-gradient(#ffe987,#ffbe35);color:#351744;box-shadow:0 4px #cd6427}input{width:8em;text-align:center;letter-spacing:.13em;background:#120e33}small{color:#cfc9ff;display:block;margin:1.5vh auto}#code{font:bold 1.7em monospace;letter-spacing:.16em;color:#7af8df}#status{color:#79f6e5}section{justify-content:space-between;pointer-events:none}section button{pointer-events:auto;margin:2px;padding:.65em}header{display:flex;width:100%;gap:2vw;align-items:center;background:#140938b8;padding:1vh 2vw;border-radius:16px}header div{flex:1}i{display:block;height:12px;background:#48ecd9;transform-origin:left;border-radius:8px;transition:transform .12s}#them{background:#ff6678;transform-origin:right}#clock{font-size:1.7em}#hit{position:absolute;top:19%;font-size:5vmin;text-shadow:0 2px 5px #171034}#cam{position:fixed;right:4%;top:24%;width:min(24vw,31vh);transform:scaleX(-1);border:2px solid #86ffe8;border-radius:14px;pointer-events:none}#keys{display:flex}#exit{font-size:.8em}#notice{background:#1e1647cc;padding:4px 14px;border-radius:12px} [hidden]{display:none!important}@media(max-width:540px){section{padding-inline:5px}section button{padding:7px}#cam{top:68%;width:26vw}}@media(max-height:480px){main{align-items:flex-start}article{margin:auto 0;width:60vw;padding:2vmin}small{margin:1vh 0}}
+</style>
+<canvas id="ring"></canvas>
+<main id="panel"><article><h1>KIDO BOXING <b>1v1</b></h1><small>ห้องส่วนตัว • 1 ยก 60 วินาที • ทดลอง</small>
+<div id="lobby"><button class="gold" id="create">สร้างห้อง</button><p>หรือใส่รหัสจากเพื่อน</p><input maxlength="6" autocomplete="off" id="pin" placeholder="ABC123"><button id="join">เข้าห้อง</button></div>
+<div id="invite" hidden><div id="code"></div><button id="copy">คัดลอกลิงก์ชวนเพื่อน</button></div>
+<div id="choose" hidden><button class="gold" id="camera">ใช้กล้องหน้า</button><button id="tap">ใช้ปุ่มแตะ</button></div>
+<p id="status">เปิดหน้านี้บนมือถือ 2 เครื่อง</p><div id="result" hidden><button class=gold id="again">รีแมตช์</button></div>
+<small>ชวนเฉพาะคนรู้จัก • เชื่อมต่อโดยตรงผ่าน WebRTC<br>อีกฝ่ายอาจเห็น IP แต่จะไม่ได้รับภาพหรือเสียง</small>
+<button hidden id="leave">ออกจากห้อง</button><a href="./">เล่นคนเดียว</a>
+</article></main>
+<section id="play" hidden><header><div><span id="mine"></span><i id="us"></i></div><b id="clock"></b><div><span id="op"></span><i id="them"></i></div><button id="exit">ออก</button></header><b id="hit"></b><div id="notice" hidden></div><div id="keys"><button data-k="left">↙ หลบ</button><button class=gold data-k="L">ซ้าย</button><button data-k="guard">การ์ด</button><button class=gold data-k="R">ขวา</button><button data-k="right">หลบ ↘</button></div></section>
+<video hidden muted autoplay playsinline id="cam"></video>
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js" integrity="sha384-x0YgkOr/3UOZP2CRDxGW9e0Q+2Qjyr3uJrm4xU32Y7ZCNAo7Cc7bjhrZMi/dwczu" crossorigin="anonymous"></script>
+<script type=module>
+const $=s=>document.getElementById(s),vis=(s,on)=>$(s).hidden=!on,status=s=>$('status').textContent=s,now=()=>performance.now()
+let peer,link,room,role=0,ready=false,other=false,live=false,dead=false,tracker,watch,stamp,usingCam=false,lastFrame=0,timeout,round=0,seen=0,players=[],arena,render=()=>{},loading,finished=false,waiting=false
+const names=['KIDO','ROKKO'],tag='kidora-kb03-',alphabet='ABCDEFGHJKMNPQRSTUVWXYZ23456789'
+$('pin').value=location.hash.slice(1,7).toUpperCase()
+if($('pin').value){vis('create',false);status('กดเข้าห้องเพื่อเชื่อมต่อกับเพื่อน')}
+function quit(){location.replace(location.pathname)}
+$('exit').onclick=$('leave').onclick=quit
+function stop(msg){if(dead)return;dead=true;live=false;clearTimeout(timeout);clearInterval(watch);tracker?.stop();peer?.destroy();for(let x of ['invite','choose','play','cam','result','lobby'])vis(x,false);vis('panel',true);vis('leave',true);$('leave').textContent='เริ่มใหม่';status(msg)}
+function send(m){if(link?.open)link.send(m)}
+function connect(host){
+ if(!window.Peer)return stop('โหลดระบบเชื่อมต่อไม่ได้ ลองเปลี่ยนเครือข่าย')
+ role=host?0:1;room=host?Array.from(crypto.getRandomValues(new Uint8Array(6)),v=>alphabet[v%alphabet.length]).join(''):$('pin').value.trim().toUpperCase()
+ if(!/^[A-Z0-9]{6}$/.test(room))return status('ใส่รหัส 6 ตัว')
+ vis('lobby',false);vis('leave',true);status('กำลังเชื่อมต่อ…')
+ peer=new Peer(host?tag+room:undefined,{secure:true})
+ timeout=setTimeout(()=>stop('เชื่อมต่อไม่ได้ ลองใช้ Wi-Fi เดียวกันแล้วสร้างห้องใหม่'),20000)
+ peer.on('error',e=>{if(!link?.open)stop(e.type==='peer-unavailable'?'ไม่พบห้อง ตรวจรหัสและให้เพื่อนเปิดหน้าห้องค้างไว้':'เชื่อมต่อไม่ได้ • '+e.type)})
+ peer.on('open',()=>{
+ if(host){clearTimeout(timeout);$('code').textContent=room;vis('invite',true);status('รอเพื่อนเข้าห้อง • เปิดหน้านี้ค้างไว้')}
+ else attach(peer.connect(tag+room,{reliable:true,serialization:'json'}))
+ })
+ peer.on('connection',c=>{if(!host||link){c.on('open',()=>c.close());return}attach(c)})
+}
+$('create').onclick=()=>connect(true);$('join').onclick=()=>connect(false)
+$('copy').onclick=async()=>{let url=location.href.split('#')[0]+'#'+room;try{await navigator.clipboard.writeText(url);status('คัดลอกแล้ว ส่งให้เพื่อนได้เลย')}catch{prompt('คัดลอกลิงก์',url)}}
+function attach(c){
+ link=c;c.on('error',()=>stop('การเชื่อมต่อขัดข้อง'));c.on('close',()=>stop('เพื่อนออกจากห้องแล้ว'))
+ c.on('open',()=>{clearTimeout(timeout);vis('invite',false);vis('choose',true);status('เชื่อมต่อแล้ว • คุณคือ '+names[role]);stamp=now();watch=setInterval(()=>{send({ping:1});if(now()-stamp>10000)stop('ขาดการเชื่อมต่อ ลองเข้าห้องใหม่')},1000);loading=init().catch(()=>stop('โหลดเวที 3D ไม่สำเร็จ ลองเปิดผ่าน Safari หรือ Chrome'))})
+ c.on('data',receive)
+}
+async function init(){
+ let [T,{createCharacter},{Animator},{buildArena}]=await Promise.all(['./three.js','./src/character.js','./src/motion.js','./src/arena.js'].map(p=>import(p)))
+ let ren=new T.WebGLRenderer({canvas:$('ring'),antialias:true}),scene=new T.Scene,cam=new T.PerspectiveCamera(36,1,.1,90)
+ ren.toneMapping=T.NeutralToneMapping??T.NoToneMapping;arena=buildArena(scene,ren)
+ let cs=await Promise.all(['kido','rokko'].map(n=>createCharacter('assets/'+n+'.glb')))
+ players=cs.map((c,i)=>{scene.add(c.group);c.group.position.z=i?-.88:.88;c.group.rotation.y=i?0:Math.PI;return new Animator(c.bones,c.rest)})
+ function size(){ren.setPixelRatio(Math.min(devicePixelRatio,1.5));ren.setSize(innerWidth,innerHeight,false);cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix()}
+ window.onresize=size;size()
+ let sign=role?-1:1
+ render=dt=>{let z=cam.aspect<1?6.2:4.15;cam.position.set(sign*1.55,2.04,sign*z);cam.lookAt(0,1.13,0);arena.clear(cam.position);arena.update(dt);players.forEach(p=>p.update(dt));ren.render(scene,cam)}
+}
+let S,prior='',lastMove='',signalAt=0,beat=0,localCooldown=0
+function fresh(id){return {id,ms:-3000,hp:[100,100],guard:[false,false],evade:[0,0],cool:[0,0],pending:[],done:false}}
+function input(s,i,k){
+ if(s.done||s.ms<0||s.ms>=60000)return false
+ if(k==='guard'||k==='release'){s.guard[i]=k==='guard';return true}
+ if(s.ms<s.cool[i])return false
+ if(k==='left'||k==='right'){s.evade[i]=s.ms+405;s.cool[i]=s.ms+570;return true}
+ if(k!=='L'&&k!=='R')return false
+ s.cool[i]=s.ms+(k==='L'?340:455);s.pending.push({i,at:s.ms+(k==='L'?130:190),damage:k==='L'?5:8});return true
+}
+function advance(s,d){
+ if(s.done)return []
+ s.ms=Math.min(60000,s.ms+d);let hits=[]
+ s.pending=s.pending.filter(p=>{
+ if(p.at>s.ms)return true
+ let j=1-p.i,damage=s.evade[j]>p.at?0:s.guard[j]?1:p.damage
+ s.hp[j]=Math.max(0,s.hp[j]-damage);hits.push([j,damage]);return false
+ })
+ s.done=s.ms>=60000||s.hp.includes(0);return hits
+}
+function play(i,k){let a=players[i];if(k==='guard'||k==='release')a.guardTo=+(k==='guard');else a.play(({L:'jab',R:'cross',left:'dodgeL',right:'dodgeR'})[k])}
+function action(k){
+ if(!live||S.ms<0||document.hidden||!['L','R','guard','release','left','right'].includes(k))return
+ if(role){
+ if(!['release','guard'].includes(k)){
+ if(now()<localCooldown)return
+ localCooldown=now()+({L:340,R:455,left:570,right:570})[k]
+ }
+ play(1,k);send({id:round,k})
+ }else accept(0,k)
+}
+function accept(i,k){if(input(S,i,k)){play(i,k);if(i===0)send({id:round,move:k})}}
+function effects(list){for(let [j,d] of list){
+ signalAt=now()+360;$('hit').textContent=d===0?'DODGE!':d===1?'BLOCK!':(role===j?'−':'+')+d
+ $('hit').style.color=j===role?'#ff897d':'#ffec75'
+ if(d>1){arena.pulse();if(!players[j].action)players[j].play('hitLight')}
+}}
+function receive(m){
+ if(!m||typeof m!=='object'||dead)return;stamp=now()
+ if(m.ping)return
+ if(m.ready===round&&!live){other=true;startIf();return}
+ if(role&&m.start===round+1&&ready&&!live){begin();return}
+ if(!live||m.id!==round)return
+ if(!role){if(typeof m.k==='string')accept(1,m.k);return}
+ if(['L','R','guard','release','left','right'].includes(m.move))play(0,m.move)
+ if(Array.isArray(m.hp)&&m.hp.length===2&&m.hp.every(v=>Number.isFinite(v)&&v>=0&&v<=100)&&Number.isFinite(m.ms)){
+ S.ms=m.ms;S.hp=m.hp;S.done=m.done===true;seen=now()
+ if(Array.isArray(m.hits))effects(m.hits.filter(v=>Array.isArray(v)&&[0,1].includes(v[0])&&Number.isFinite(v[1])))
+ draw();if(S.done)finish()
+ }}
+function begin(){
+ round++;S=fresh(round);ready=other=finished=false;live=true;lastFrame=seen=now();localCooldown=beat=signalAt=0;prior=lastMove=''
+ players.forEach(a=>{a.stop();a.setBase('stance');a.guardTo=0})
+ vis('panel',false);vis('play',true);vis('keys',!usingCam);vis('cam',usingCam);vis('notice',false)
+ $('hit').textContent='';draw()
+}
+function startIf(){if(!role&&ready&&other&&!live&&!dead){send({start:round+1});begin()}}
+async function lock(){
+ vis('choose',false);vis('result',false);status('กำลังเปิดสนาม…');await loading
+ if(dead||ready||live)return;ready=true;status('พร้อมแล้ว • รออีกฝ่าย');send({ready:round});startIf()
+}
+$('tap').onclick=()=>{usingCam=false;lock()}
+$('again').onclick=lock
+$('camera').onclick=async()=>{
+ vis('choose',false);vis('cam',true);status('อนุญาตกล้อง แล้วยกมือทั้งสองข้างระดับแก้ม')
+ try{
+ const {CameraTracker}=await import('./motion-engine/tracker.js'),u=p=>new URL(p,location.href).href
+ tracker=new CameraTracker($('cam'),{bundle:u('vision_bundle.mjs'),wasm:u('wasm'),model:u('pose.task')})
+ tracker.onended=()=>{if(usingCam)stop('กล้องหยุดทำงาน')}
+ tracker.onevent=e=>{if(e.type==='calibrated'&&!usingCam&&!dead){usingCam=true;lock()}else if(usingCam&&live&&e.type==='strike'&&['L','R'].includes(e.hand))action(e.hand)}
+ tracker.onframe=s=>{
+ if(!usingCam){status(s.missing?.length?'ถอยให้เห็นใบหน้าและมือทั้งสองข้าง':'ตั้งการ์ดค้างไว้ให้กล้องจับท่า');return}
+ if(!live||S.ms<0)return
+ vis('notice',!s.tracked);$('notice').textContent='กลับเข้ากรอบกล้อง'
+ let g=s.tracked&&s.guard&&!s.dodge?'guard':'release'
+ if(g!==prior){action(g);prior=g}
+ if(s.tracked&&['left','right'].includes(s.dodge)&&s.dodge!==lastMove)action(s.dodge)
+ lastMove=s.dodge
+ }
+ await tracker.start()
+ }catch{usingCam=false;tracker?.stop();vis('cam',false);vis('choose',true);status('เปิดกล้องไม่ได้ ลองอนุญาตกล้องหรือใช้ปุ่มแตะ')}
+}
+function draw(){
+ $('clock').textContent=S.ms<0?Math.ceil(-S.ms/1000):Math.ceil((60000-S.ms)/1000)
+ for(let i of [0,1]){let j=i^role;$(i?'op':'mine').textContent=(i?'':'คุณ • ')+names[j]+' '+S.hp[j];$(i?'them':'us').style.transform='scaleX('+S.hp[j]/100+')'}
+ if(now()>signalAt){$('hit').style.color='#ffe374';$('hit').textContent=S.ms<0?'เตรียมชก':S.ms<600?'FIGHT!':''}
+}
+function finish(){
+ live=false;finished=true;vis('play',false);vis('panel',true);vis('result',true);vis('cam',usingCam)
+ let a=S.hp[role],b=S.hp[1-role];status((a===b?'เสมอ':a>b?'คุณชนะ!':'เพื่อนชนะ')+' • '+a+' ต่อ '+b)
+}
+function frame(){
+ requestAnimationFrame(frame)
+ if(!live)return
+ let u=now(),d=u-lastFrame;lastFrame=u
+ if(!role){
+ let hits=advance(S,d)
+ if(u-beat>55||hits.length||S.done){beat=u;send({id:round,ms:S.ms,hp:S.hp.slice(),done:S.done,hits})}
+ effects(hits);draw();if(S.done)finish()
+ }else if(u-seen>6000)stop('เจ้าของห้องหยุดตอบสนอง')
+ render(Math.min(.08,d/1000))
+}
+requestAnimationFrame(frame)
+document.querySelectorAll('[data-k]').forEach(b=>{b.onpointerdown=e=>{e.preventDefault();b.setPointerCapture(e.pointerId);action(b.dataset.k)};b.onlostpointercapture=()=>{if(b.dataset.k==='guard')action('release')}})
+window.onpagehide=()=>{peer?.destroy();tracker?.stop()}
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&live)stop('ยุติรอบเมื่อออกจากหน้าจอ กรุณาเข้าห้องใหม่')})
+</script></html>
