@@ -3,7 +3,7 @@ import {Recognizer} from './recognizer.js'
 export class CameraTracker{
   constructor(video,{bundle,wasm,model,options}={}){this.video=video;this.files={bundle,wasm,model};this.options=options;this.rec=new Recognizer(options,e=>this.onevent?.(e));this.stats={fps:0,infer:0,age:0,mode:'',delegate:'',samples:[]};this.id=0}
   async start(){
-    let id=++this.id,st=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:640},height:{ideal:480},frameRate:{ideal:30}},audio:false})
+    let id=++this.id,st=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:640},height:{ideal:480},frameRate:{ideal:60}},audio:false})
     if(id!==this.id){st.getTracks().forEach(t=>t.stop());return false}
     this.stream=st;st.getVideoTracks()[0].onended=()=>this.onended?.();this.video.srcObject=st;await this.video.play();this.onstatus?.('model');await this.load();if(id!==this.id)return false
     this.rec.reset();this.busy=false;this.loop(id);return true}
@@ -17,10 +17,12 @@ export class CameraTracker{
     w.postMessage({init:true,...this.files,delegate:'OffscreenCanvas'in window?'GPU':'CPU'})})}
   loop(id){if(id!==this.id)return
     const next=()=>this.video.requestVideoFrameCallback?this.video.requestVideoFrameCallback(()=>this.loop(id)):requestAnimationFrame(()=>this.loop(id))
-    if(!this.paused&&!this.busy&&this.video.readyState>=2&&this.video.currentTime!==this.vt){this.vt=this.video.currentTime;this.busy=true;Promise.resolve(this.detect(performance.now())).catch(e=>{this.busy=false;this.stats.workerError=String(e)})}
+    if(this.busy)this.fresh=true
+    if(!this.paused&&!this.busy&&this.video.readyState>=2&&this.video.currentTime!==this.vt){this.vt=this.video.currentTime;this.busy=true;this.fresh=false;Promise.resolve(this.detect(performance.now())).catch(e=>{this.busy=false;this.stats.workerError=String(e)})}
     next()}
   receive(r,cap,ms){this.busy=false;let n=performance.now(),s=this.stats;if(this.rt){let f=1000/(n-this.rt);s.fps+=(f-s.fps)*.1}this.rt=n;s.infer+=(ms-s.infer)*.1;s.age+=(n-cap-s.age)*.1;s.samples.push(n-cap);if(s.samples.length>600)s.samples.shift()
-    this.img=r.img;this.cap=cap;this.rec.push(r.img,r.world,cap/1000);this.onframe?.(this.rec.state,r.img)}
+    this.img=r.img;this.cap=cap;this.rec.push(r.img,r.world,cap/1000);this.onframe?.(this.rec.state,r.img)
+    if(this.fresh&&this.stream&&!this.busy&&this.video.currentTime!==this.vt){this.fresh=false;this.busy=true;this.vt=this.video.currentTime;Promise.resolve(this.detect(performance.now())).catch(e=>{this.busy=false;this.stats.workerError=String(e)})}}
   get state(){let s=this.rec.state;if(performance.now()-(this.rt||0)>700)s.tracked=false;return s}
   stop(){this.id++;this.stream?.getTracks().forEach(t=>t.stop());this.stream=null;this.video.srcObject=null;this.rec.reset()}
 }

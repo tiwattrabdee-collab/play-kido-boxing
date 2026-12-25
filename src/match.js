@@ -1,5 +1,5 @@
 // Rules of a bout: contact-time damage, guard/dodge checks, combo, counter, stamina, knockdowns, three rounds. No rendering here.
-import {CLIPS} from './motion.js';import {Rival,ATTACKS} from './ai.js'
+import {CLIPS} from './motion.js';import {launch} from './staging.js';import {Rival,ATTACKS} from './ai.js'
 const DMG={jab:1.3,cross:1.9,hookL:2.2,hookR:2.3,uppercut:2.8,counter:5.5,special:13}
 export class Match{
   constructor(me,bot,on,rand=Math.random){Object.assign(this,{me,bot,on,rand});this.ai=new Rival(rand);this.reset()}
@@ -15,10 +15,10 @@ export class Match{
     if(!this.live||this.me.action==='hitHeavy')return
     this.queue={hand,kind,t:this.clock};this.tryPunch()}
   special(){if(this.p.meter>=1&&this.live&&this.me.canChain){this.queue={hand:'R',kind:'special',t:this.clock};this.tryPunch()}}
-  tryPunch(){let q=this.queue;if(!q)return;if(this.clock-q.t>.42){this.queue=null;return}if(!this.me.canChain)return;this.queue=null
+  tryPunch(){let q=this.queue;if(!q)return;if(this.clock-q.t>(this.tracked?.28:.42)){this.queue=null;return}if(!this.me.canChain)return;this.queue=null
     let n=this.clock<this.chainEnd?this.chain:0,a=q.kind==='special'?'special':q.kind==='hook'?'hook'+q.hand:q.kind==='uppercut'?'uppercut':q.hand==='L'?(n>=2?'hookL':'jab'):(n>=3?(n%2?'uppercut':'hookR'):'cross')
     if(q.hand==='R'&&q.kind!=='special'&&this.window>this.clock)a='counter';if(a==='special')this.p.meter=0
-    let slow=this.p.st<12;this.me.play(a,{speed:slow?.78:a==='counter'?1.35:1.06});this.p.st=Math.max(0,this.p.st-(a==='special'?0:6.5));this.stats.thrown++;this.punch={a,hand:q.hand,slow};this.ai.saw('punch',q.hand);this.on('swing',{who:'p',a})
+    let slow=this.p.st<12;this.me.play(a,{speed:slow?.78:a==='counter'?1.35:1.06,from:this.tracked?launch(a):0});this.p.st=Math.max(0,this.p.st-(a==='special'?0:6.5));this.stats.thrown++;this.punch={a,hand:q.hand,slow};this.ai.saw('punch',q.hand);this.on('swing',{who:'p',a})
     if(!this.bot.winding){let r=this.ai.react({kind:a},this.ctx());if(r)this.botReact(r)}}
   botReact(r){if(r==='guard'){this.botGuard=this.clock+.5}else{this.bot.play(r);this.botDodge=[this.clock+.04,this.clock+.42]}}
   ctx(){return {round:this.round,hp:this.e.hp,meter:this.e.meter,tired:this.e.st<25,busy:this.bot.busy,stunned:this.clock<this.stun}}
@@ -36,7 +36,7 @@ export class Match{
     if(this.dodge&&since>.02){this.stats.dodged++;let perfect=since<.34;if(perfect)this.stats.perfect++;this.window=this.clock+(perfect?1.3:.8);this.p.meter=Math.min(1,this.p.meter+(perfect?.2:.08));this.stun=this.clock+(perfect?.55:.2);this.on('dodge',{perfect});return}
     if(this.guard){this.stats.blocked++;this.p.hp=Math.max(1,this.p.hp-atk.dmg*(a==='uppercut'||a==='special'?.35:.1));this.p.meter=Math.min(1,this.p.meter+.03);this.me.hit(0,0,-.7);this.on('block',{who:'p',hand:h.hand});return}
     // damage eases off when the player is far behind, so beginners and children can finish a bout
-    let d=atk.dmg*[.5,.74,1.0][this.round-1]*Math.max(.38,Math.min(1.1,1-(this.e.hp-this.p.hp+(this.p.downs-this.e.downs)*35)/110));this.p.hp=Math.max(0,this.p.hp-d);this.stats.taken++;this.chain=0;this.e.meter=Math.min(1,this.e.meter+.12);if(a==='special')this.e.meter=0;let heavy=atk.dmg>=11;this.me.hit((h.hand==='L'?-1:1)*(h.kind==='hook'?1.4:.4),h.kind==='uppercut'?1.6:0,-(heavy?2.3:1.2))
+    let d=atk.dmg*[.45,.82,1.15][this.round-1]*Math.max(.38,Math.min(1.1,1-(this.e.hp-this.p.hp+(this.p.downs-this.e.downs)*35)/110));this.p.hp=Math.max(0,this.p.hp-d);this.stats.taken++;this.chain=0;this.e.meter=Math.min(1,this.e.meter+.12);if(a==='special')this.e.meter=0;let heavy=atk.dmg>=11;this.me.hit((h.hand==='L'?-1:1)*(h.kind==='hook'?1.4:.4),h.kind==='uppercut'?1.6:0,-(heavy?2.3:1.2))
     if(this.p.hp<=0)this.knock('p');else if(!this.me.busy||heavy)this.me.play(heavy?'hitHeavy':'hitLight');this.queue=null;this.on('hit',{who:'p',a,power:h.power,hand:h.hand,dmg:d})}
   knock(w){let f=w==='p'?this.p:this.e,A=w==='p'?this.me:this.bot;f.downs++;let final=f.downs>=(w==='p'?2:3)||(w==='e'&&this.round===3&&f.downs>=2);this.down=w;this.phase=final?'ko':'down';this.downAt=this.clock;this.rise=0;this.need=12;this.setDodgeOff();this.guard=false;A.guardTo=0;A.play(final?'ko':'knockdown');(w==='p'?this.bot:this.me).guardTo=0;this.upAt=4.2+this.rand()*3.2;this.on(final?'ko':'down',{who:w})}
   setDodgeOff(){this.dodge=null;this.me.leanTo=this.me.duckTo=0}

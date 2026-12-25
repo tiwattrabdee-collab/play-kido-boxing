@@ -21,19 +21,20 @@ function strandTexture(){ // tileable 3D cellular noise: each cell is one tuft o
   strands=new T.Data3DTexture(d,n,n,n);strands.format=T.RedFormat;strands.minFilter=strands.magFilter=T.LinearFilter;strands.wrapS=strands.wrapT=strands.wrapR=T.RepeatWrapping;strands.needsUpdate=true;return strands
 }
 const rim=(col,p)=>`outgoingLight += vec3(${col.join(',')})*pow(1.-saturate(dot(normalize(vNormal),normalize(vViewPosition))),${p.toFixed(1)});`
+const CUT='#include <clipping_planes_fragment>\nif(uCut>.5&&(vRest.y>1.||(vRest.y>.62&&abs(vRest.x)<.44)))discard;'
 function hardMaterial(rimCol){
   const m=new T.MeshStandardMaterial({vertexColors:true,metalness:0,roughness:1});m.defines={USE_UV:''}
-  m.onBeforeCompile=s=>{s.uniforms.uFlash=m.userData.flash;s.fragmentShader='uniform float uFlash;\n'+s.fragmentShader.replace('#include <roughnessmap_fragment>','float roughnessFactor=vUv.x;').replace('#include <opaque_fragment>',rim(rimCol,3)+'outgoingLight+=uFlash*vec3(.9,.7,.5);\n#include <opaque_fragment>')}
+  m.userData.cut={value:0};m.onBeforeCompile=s=>{s.uniforms.uFlash=m.userData.flash;s.uniforms.uCut=m.userData.cut;s.vertexShader='varying vec3 vRest;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvRest=position;');s.fragmentShader='varying vec3 vRest;uniform float uCut;uniform float uFlash;\n'+s.fragmentShader.replace('#include <clipping_planes_fragment>',CUT).replace('#include <roughnessmap_fragment>','float roughnessFactor=vUv.x;').replace('#include <opaque_fragment>',rim(rimCol,3)+'outgoingLight+=uFlash*vec3(.9,.7,.5);\n#include <opaque_fragment>')}
   m.userData.flash={value:0};return m
 }
 function furMaterial(shells,rimCol){
   const m=new T.MeshLambertMaterial({vertexColors:true});m.defines={USE_UV:''}
-  m.userData.flash={value:0};m.userData.wind={value:new T.Vector3()}
-  m.onBeforeCompile=s=>{Object.assign(s.uniforms,{uStr:{value:strandTexture()},uFlash:m.userData.flash,uWind:m.userData.wind})
+  m.userData.flash={value:0};m.userData.wind={value:new T.Vector3()};m.userData.cut={value:0}
+  m.onBeforeCompile=s=>{Object.assign(s.uniforms,{uStr:{value:strandTexture()},uFlash:m.userData.flash,uCut:m.userData.cut,uWind:m.userData.wind})
     s.vertexShader='attribute float shell;varying float vShell;varying vec3 vRest;uniform vec3 uWind;\n'+s.vertexShader
       .replace('#include <begin_vertex>','vec3 transformed=position;vShell=shell;vRest=position;transformed+=normal*uv.y*shell;')
       .replace('#include <project_vertex>','transformed+=(vec3(0.,-.32,0.)+uWind)*uv.y*shell*shell;\n#include <project_vertex>')
-    s.fragmentShader='precision highp sampler3D;uniform sampler3D uStr;uniform float uFlash;varying float vShell;varying vec3 vRest;\n'+s.fragmentShader
+    s.fragmentShader='precision highp sampler3D;uniform sampler3D uStr;uniform float uCut;uniform float uFlash;varying float vShell;varying vec3 vRest;\n'+s.fragmentShader.replace('#include <clipping_planes_fragment>',CUT)
       .replace('#include <color_fragment>',`#include <color_fragment>
         float cl=texture(uStr,vRest*1.25).r; float st=texture(uStr,vRest*6.2+cl*.06).r;
         float hgt=st*(.62+.75*cl); if(vShell>.01&&hgt<vShell*.86+.06)discard;
@@ -56,5 +57,5 @@ export async function createCharacter(url,{shells=12,rim:rc=[.16,.17,.3]}={}){
   for(const {kind,g} of geos){const fur=kind==='fur',mat=fur?furMaterial(shells,rc):hardMaterial(rc.map(v=>v*.7)),m=new T.SkinnedMesh(fur?shellGeometry(g,shells):g,mat);m.frustumCulled=false;mats.push(mat)
     if(fur){furs.push(m);const s=new T.SkinnedMesh(g,new T.MeshBasicMaterial({colorWrite:false,depthWrite:false}));s.castShadow=true;s.frustumCulled=false;s.bind(skeleton,new T.Matrix4());group.add(s)}else m.castShadow=true
     m.receiveShadow=true;m.bind(skeleton,new T.Matrix4());group.add(m)}
-  return {group,bones,rest,skeleton,fur(q){for(const m of furs){const e=m.geometry.userData.ends;m.geometry.setDrawRange(0,q>=1?Infinity:e[Math.ceil(e.length/2)])}},flash(v){for(const m of mats)m.userData.flash.value=v},wind(v){for(const m of mats)m.userData.wind?.value.copy(v)}}
+  return {group,bones,rest,skeleton,fur(q){for(const m of furs){const e=m.geometry.userData.ends;m.geometry.setDrawRange(0,q>=1?Infinity:e[Math.ceil(e.length/2)])}},headless(v){for(const m of mats)m.userData.cut.value=v?1:0},flash(v){for(const m of mats)m.userData.flash.value=v},wind(v){for(const m of mats)m.userData.wind?.value.copy(v)}}
 }
