@@ -1,15 +1,20 @@
 // The fighters a player can choose. Both share one move set, one set of stats and one hit distance; only looks differ.
-import * as T from '../three.js';import {createCharacter} from './character.js';import {Animator} from './motion.js';import {Trail} from './fx.js'
+import * as T from '../three.js';import {createCharacter} from './character.js';import {Animator} from './motion.js';import {Trail} from './fx.js';import {Face} from './face.js'
 const RED=0xff5a4a,BLUE=0x4aa8ff
 export const ROSTER={kido:{name:'KIDO',file:'assets/kido.glb',face:1.45,glove:'red',scale:.98,opt:{}},rokko:{name:'ROKKO',file:'assets/rokko.glb',face:1.56,glove:'blue',scale:1,opt:{rim:[.3,.14,.12]}}}
 export const other=id=>id==='kido'?'rokko':'kido',valid=id=>id==='kido'||id==='rokko'
 export const saved=()=>{const v=localStorage.getItem('km-fighter');return valid(v)?v:'kido'},remember=id=>{try{localStorage.setItem('km-fighter',id)}catch{}}
 export async function makeFighter(scene,arena,id,alt=false){ // alt: the second copy of the same fighter wears the other glove colour
   const R=ROSTER[id],glove=alt?(R.glove==='red'?'blue':'red'):R.glove,c=await createCharacter(R.file,{...R.opt,gloves:alt?glove:null}),col=glove==='red'?RED:BLUE;c.group.scale.setScalar(R.scale);scene.add(c.group)
-  return {id,alt,glove,name:R.name,c,a:new Animator(c.bones,c.rest),b:arena.blob(),flash:0,trail:[new Trail(scene,col),new Trail(scene,col)]}}
-export function calm(f){f.a.stop();f.a.setBase('idle');f.a.guardTo=f.a.leanTo=f.a.duckTo=0;f.a.tired=0;for(const h of f.a.live.h)h.on=false;f.a.live.yawTo=0;f.c.headless(false)}
+  return {id,alt,glove,name:R.name,c,face:new Face(c,id),a:new Animator(c.bones,c.rest),b:arena.blob(),flash:0,trail:[new Trail(scene,col),new Trail(scene,col)]}}
+export function calm(f){f.face.reset();f.a.stop();f.a.setBase('idle');f.a.guardTo=f.a.leanTo=f.a.duckTo=0;f.a.tired=0;for(const h of f.a.live.h)h.on=false;f.a.live.yawTo=0;f.c.headless(false)}
 export const visible=(f,v)=>{f.c.group.visible=f.b.visible=v;if(!v)for(const t of f.trail){t.q.length=0;t.m.visible=false}}
 export function portrait(ren,scene,f,all){const was=all.map(x=>x.c.group.visible);all.forEach(x=>x.c.group.visible=x===f);const g=f.c.group,p=g.position.clone(),r=g.rotation.y;ren.setPixelRatio(1);ren.setSize(160,160,false);const c=new T.PerspectiveCamera(24,1,.1,90),y=ROSTER[f.id].face;g.position.set(0,0,0);g.rotation.y=0;f.a.setBase('breathing');f.a.blink=9;f.a.update(.02);c.position.set(f.id==='kido'?.9:-.9,y+.1,3.2);c.lookAt(0,y,0);ren.render(scene,c);const u=ren.domElement.toDataURL('image/png');f.a.setBase('idle');g.position.copy(p);g.rotation.y=r;all.forEach((x,i)=>x.c.group.visible=was[i]);return u}
+// Live HUD picture: the face at the moment of a hit, then again with whatever mark it left. Draws once into a corner of the canvas before the real frame.
+const sc=new T.PerspectiveCamera(27,1,.1,9),hp=new T.Vector3,fw=new T.Vector3,pad=typeof document==='object'?Object.assign(document.createElement('canvas'),{width:128,height:128}):null
+export function snap(ren,scene,f,others,img){const F=f.face,q=F.snap;if(!q?.length||F.t<q[0]||q[0]>.1&&f.a.action)return;F.snap=q[0]<.1?[F.len+.15]:[]
+  shoot(ren,scene,f,others,img)}
+function shoot(ren,scene,f,others,img){const was=others.map(o=>o.c.group.visible);others.forEach(o=>o.c.group.visible=false);f.c.bones.head.getWorldPosition(hp);fw.set(f.id==='kido'?.28:-.28,.06,1).normalize().transformDirection(f.c.bones.head.matrixWorld);const y=ROSTER[f.id].face-f.c.rest.head.y;hp.y+=y;sc.position.copy(hp).addScaledVector(fw,3);sc.near=2.35;sc.updateProjectionMatrix();sc.lookAt(hp);const pr=ren.getPixelRatio();ren.setViewport(0,0,128/pr,128/pr);ren.setScissor(0,0,128/pr,128/pr);ren.setScissorTest(true);ren.render(scene,sc);const c=ren.domElement;pad.getContext('2d').drawImage(c,0,c.height-128,128,128,0,0,128,128);img.src=pad.toDataURL('image/jpeg',.85);ren.setScissorTest(false);ren.setViewport(0,0,c.width/pr,c.height/pr);others.forEach((o,i)=>o.c.group.visible=was[i])}
 // Full-body line-up for the select screen. fw/fh: share of the screen left free by the panel; ox/oy: how far to slide the picture, as a share of the screen.
 let beat=0,n=0
 export function lineup(kido,rokko,sel,cam,dt,{fw=1,fh=1,ox=0,oy=0}={}){

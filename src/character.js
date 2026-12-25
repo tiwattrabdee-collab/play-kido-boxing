@@ -60,5 +60,8 @@ export async function createCharacter(url,{shells=12,rim:rc=[.16,.17,.3],gloves=
   for(const {kind,g:g0} of geos){const g=gloves&&kind!=='fur'?recolour(g0,nodes,gloves):g0;const fur=kind==='fur',mat=fur?furMaterial(shells,rc):hardMaterial(rc.map(v=>v*.7)),m=new T.SkinnedMesh(fur?shellGeometry(g,shells):g,mat);m.frustumCulled=false;mats.push(mat)
     if(fur){furs.push(m);const s=new T.SkinnedMesh(g,new T.MeshBasicMaterial({colorWrite:false,depthWrite:false}));s.castShadow=true;s.frustumCulled=false;s.bind(skeleton,new T.Matrix4());group.add(s)}else m.castShadow=true
     m.receiveShadow=true;m.bind(skeleton,new T.Matrix4());group.add(m)}
-  return {group,bones,rest,skeleton,fur(q){for(const m of furs){const e=m.geometry.userData.ends;m.geometry.setDrawRange(0,q>=1?Infinity:e[Math.ceil(e.length/2)])}},headless(v){for(const m of mats)m.userData.cut.value=v?rest.armL.y/.9:0},flash(v){for(const m of mats)m.userData.flash.value=v},wind(v){for(const m of mats)m.userData.wind?.value.copy(v)}}
+  // Front of the face at (x,y) and top of the head at x, read from the model so that added marks sit on it.
+  const scan=(near,axis)=>{let m=-9;for(const {g} of geos){const p=g.attributes.position;for(let i=0;i<p.count;i++)if(near(p.getX(i),p.getY(i),p.getZ(i)))m=Math.max(m,axis?p.getY(i):p.getZ(i))}return m}
+  const surface=(x,y)=>scan((a,b)=>Math.hypot(a-x,b-y)<.045),crown=x=>scan((a,b,c)=>Math.hypot(a-x,c-.05)<.05&&b>rest.head.y,1)
+  return {group,bones,rest,skeleton,surface,crown,fur(q){for(const m of furs){const e=m.geometry.userData.ends;m.geometry.setDrawRange(0,q>=1?Infinity:e[Math.ceil(e.length/2)])}},headless(v){for(const m of mats)m.userData.cut.value=v?rest.armL.y/.9:0},flash(v){for(const m of mats)m.userData.flash.value=v},wind(v){for(const m of mats)m.userData.wind?.value.copy(v)}}
 }
