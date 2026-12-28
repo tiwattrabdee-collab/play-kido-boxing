@@ -18,3 +18,4 @@ button,a.btn{font:inherit;font-weight:800;color:#fff;background:#46379b;border:0
 @media(max-aspect-ratio:1/1){#panel.side article{margin:auto auto 0;width:100%}#top img{display:none}}
 @media(max-height:480px){#panel.side article{gap:6px;padding:10px 14px}#panel.side button{min-height:44px;padding-block:.3em}#panel.side .who{padding:.3em .9em}#panel.side #cam.big{height:36vh}}
 #title{display:flex;align-items:center;gap:.4em}.mark{height:max(74px,calc(var(--u)*11));width:auto}
+#title .logo{display:flex;align-items:center;gap:.25em;margin-left:auto;font-size:max(15px,calc(var(--u)*2.2))}.logo img{height:1.9em;width:auto}.logo .word{height:1.45em}
