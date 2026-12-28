@@ -17,3 +17,4 @@ button,a.btn{font:inherit;font-weight:800;color:#fff;background:#46379b;border:0
 #panel.side{background:none;pointer-events:none}#panel.side article{pointer-events:auto;margin:auto 0 auto auto;width:min(47%,460px);gap:9px}#panel.side #title{display:none}#who button[aria-pressed=true]{background:var(--gold)}
 @media(max-aspect-ratio:1/1){#panel.side article{margin:auto auto 0;width:100%}#top img{display:none}}
 @media(max-height:480px){#panel.side article{gap:6px;padding:10px 14px}#panel.side button{min-height:44px;padding-block:.3em}#panel.side .who{padding:.3em .9em}#panel.side #cam.big{height:36vh}}
+#title{display:flex;align-items:center;gap:.4em}.mark{height:max(74px,calc(var(--u)*11));width:auto}
